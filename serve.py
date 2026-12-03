@@ -1168,7 +1168,7 @@ class Handler(SimpleHTTPRequestHandler):
 #     不在多处硬编码;改文件即生效,无需改代码。
 #     /api/ping 与 UDP 应答都会下发,供 D4C 读取(A1)。
 PC_VERSION_FILE = os.path.join(BASE_DIR, "version.json")
-PC_VERSION_FALLBACK = "26.67.10"         # 文件缺失/损坏时的兜底,与仓库 version.json 保持一致
+PC_VERSION_FALLBACK = "26.67.13"         # 文件缺失/损坏时的兜底,与仓库 version.json 保持一致
 
 
 def pc_version():
