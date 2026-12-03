@@ -295,6 +295,13 @@
       }
 
       // 2) 在最佳行内按 x 精调（前后各扫 120 字足够覆盖一行）
+      /* ★ 用「字符中心」判定落点，而不是左边缘距离。
+       * 旧写法 dx = |g.x - relX|（g.x 是第 i 字的左边缘），永远选不出「第 i 字之后」
+       * 这个位置 —— 手指拖到行末/文末时，最近的字仍是最后一个字，于是 guess 停在
+       * total-1，选区终点少算一个字。表现就是「全选和拖拽都选不到最后一个标点」。
+       * 注意 total 那一轮：yOf(total) 的 probe 有 i0>=total 判空，会回退拿 total-1 的
+       * 几何，与 total-1 自身距离完全相等，而比较是严格 <，所以 total 永远抢不到。
+       * 改为越过字符中心就落在它之后，total 便能自然到达（超出部分由 Math.min 夹回）。 */
       let guess = best;
       let bestX = Infinity;
       const from = Math.max(0, best - 120), to = Math.min(total, best + 120);
@@ -304,8 +311,9 @@
         const g = yOf(i);
         if (!g) continue;
         if (Math.abs(g.y - lineY) > lh * 0.6) continue;   // 不同行跳过
-        const dx = Math.abs(g.x - relX);
-        if (dx < bestX) { bestX = dx; guess = i; }
+        const mid = g.x + g.w / 2;
+        const d = Math.abs(mid - relX);
+        if (d < bestX) { bestX = d; guess = (relX >= mid) ? i + 1 : i; }
       }
       return Math.max(0, Math.min(guess, total));
     }
@@ -408,12 +416,29 @@
 
     // 手柄位置：起点在 anchor 字符起点，终点在 focus 字符末端
     const posOf = (idx, isEnd) => {
-      const rs = Mirror.rectsOf(idx, Math.min(idx + 1, ed.value.length));
+      const len = ed.value.length;
+      const ci = Math.max(0, Math.min(idx, len));
+      let rs = Mirror.rectsOf(ci, Math.min(ci + 1, len));
+      let after = false;
+      /* ★ 该位置取不到几何的两种情形，都会让 posOf 返回 null，
+       * 进而 hEnd 被 display:none —— 全选时右端手柄整根消失，
+       * 看起来就是「选区没覆盖到最后一个标点」：
+       *   1) ci === len（文末之后），没有「第 ci 个字」，rectsOf(len,len) 里 b<=a 直接返回 []；
+       *   2) 该字符是 \n / \r\n，getClientRects 返回空。
+       * 处理：回退到最近的可见字符，并把落点视为「它的右侧」。 */
+      if (!rs.length) {
+        for (let k = 1; k <= 3 && !rs.length; k++) {
+          const j = ci - k;
+          if (j < 0) break;
+          rs = Mirror.rectsOf(j, j + 1);
+        }
+        after = true;
+      }
       if (!rs.length) return null;
       const r = rs[0];
       const top = r.y + padT - ed.scrollTop;
-      // 起点靠左，终点靠右（贴合视觉习惯）
-      const x = isEnd ? (r.x + padL - edLeft + r.w) : (r.x + padL - edLeft);
+      // 起点靠左，终点靠右（贴合视觉习惯）；无自身几何的点只能靠右
+      const x = (isEnd || after) ? (r.x + padL - edLeft + r.w) : (r.x + padL - edLeft);
       return { x, y: top, h: r.h };
     };
 
