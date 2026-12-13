@@ -104,7 +104,18 @@
 
       const inner = document.createElement('div');
       inner.style.cssText = 'white-space:pre-wrap;word-break:break-word;overflow-wrap:break-word;';
-      inner.textContent = ed.value;
+      /* ★ 末尾换行符在 pre-wrap 下不产生新行，而 textarea 会实实在在显示那一行。
+       * 实测：`"abc\n"` 镜像高 33.4（1 行），textarea 是 2 行；
+       *       `"abc\n\n"` 镜像 2 行，textarea 3 行。
+       * 后果是镜像总高比 textarea 内容高少 N 行（N = 末尾连续换行数），
+       * computeK 于是算出 k = 内容高/镜像高 ≈ 1.008，把所有 y 等比拉伸，
+       * 折行行数却少一行 —— 越往下越偏，实测第 911 字被判成 892（正差一行 19 字）。
+       * 修法：末尾补一个空格把最后的空行撑起来（不影响前面字符的折行位置），
+       * 并用 textLen 保存「有效长度」，让索引语义与 ed.value 严格一致。 */
+      const raw = ed.value;
+      const padTail = /\n$/.test(raw);
+      inner.textContent = padTail ? (raw + ' ') : raw;
+      this.textLen = raw.length;
       box.appendChild(inner);
       document.body.appendChild(box);
 
@@ -133,11 +144,25 @@
       const padB = this.metrics ? this.metrics.padB : 0;
       const taH = ed.scrollHeight - padT - padB;
       const mkH = this.inner.getBoundingClientRect().height;
-      if (taH > 0 && mkH > 0) {
-        this.k = taH / mkH;
-      } else {
-        this.k = 1;
+
+      /* ★ 只在「内容确实溢出」时才做行距校正。
+       * scrollHeight 的定义是 max(内容高, clientHeight)：文本比视口短时它返回
+       * 可视高度，拿它当内容高会算出荒谬的 k。
+       * 实测（内容 3 行 167px、编辑器可视 484px）：k = (484-28)/167 = 2.73，
+       * 于是所有镜像 y 被放大 2.73 倍 —— 高亮块画到几倍远的地方、caretAt 把落点
+       * 映射到 1/2.73 处判到别的字、原生光标也跟着错位。表现为「判定位置/光标位置/
+       * 渲染位置三者不在一块」，且只在短内容（不满一屏）时出现。
+       * 之前的测试都用几千字长文本，scrollHeight 远大于 clientHeight，掩盖了这个问题。 */
+      const overflow = ed.scrollHeight > ed.clientHeight + 1;
+      let k = 1;
+      if (overflow && taH > 0 && mkH > 0) {
+        k = taH / mkH;
+        /* 行距舍入带来的真实 k 极接近 1（实测 1.0002）。
+         * 偏离 1% 以上说明这次测量不可信（镜像未布局 / 字体未就绪 / 宽度不一致），
+         * 宁可退回不校正，也不要放大成几倍的错误坐标。 */
+        if (!isFinite(k) || k <= 0 || Math.abs(k - 1) > 0.01) k = 1;
       }
+      this.k = k;
       // 刚改过 value 时 scrollHeight 可能滞后一帧，补算一次
       if (attempt < 2 && (taH <= 0 || mkH <= 0)) {
         const self = this;
@@ -174,7 +199,7 @@
     charY(idx) {
       if (!this.inner || !this.inner.firstChild) return 0;
       const tn = this.inner.firstChild;
-      const total = tn.nodeValue.length;
+      const total = (this.textLen != null) ? this.textLen : tn.nodeValue.length;
       const k = this.k || 1;
       if (idx <= 0) return 0;
       if (idx >= total) return this.inner.getBoundingClientRect().height * k;
@@ -193,7 +218,7 @@
     charAtY(targetY) {
       if (!this.inner || !this.inner.firstChild) return 0;
       const tn = this.inner.firstChild;
-      const total = tn.nodeValue.length;
+      const total = (this.textLen != null) ? this.textLen : tn.nodeValue.length;
       let lo = 0, hi = total;
       const base = this.inner.getBoundingClientRect();
       const lh = this.metrics.lineH;
@@ -214,7 +239,7 @@
     rectsOf(a, b) {
       if (!this.inner || !this.inner.firstChild) return [];
       const tn = this.inner.firstChild;
-      const len = tn.nodeValue.length;
+      const len = (this.textLen != null) ? this.textLen : tn.nodeValue.length;
       a = Math.max(0, Math.min(a, len));
       b = Math.max(0, Math.min(b, len));
       if (b <= a) return [];
@@ -246,7 +271,7 @@
       this.refreshIfNeeded();
       if (!this.inner || !this.inner.firstChild) return 0;
       const tn = this.inner.firstChild;
-      const total = tn.nodeValue.length;
+      const total = (this.textLen != null) ? this.textLen : tn.nodeValue.length;
       const base = this.inner.getBoundingClientRect();
       const edRect = ed.getBoundingClientRect();
       const cs = getComputedStyle(ed);
@@ -313,7 +338,11 @@
         if (Math.abs(g.y - lineY) > lh * 0.6) continue;   // 不同行跳过
         const mid = g.x + g.w / 2;
         const d = Math.abs(mid - relX);
-        if (d < bestX) { bestX = d; guess = (relX >= mid) ? i + 1 : i; }
+        /* ★ 用严格 > 而不是 >=：落点正好在字符中心时归属「当前字」。
+         * 写成 >= 时，中心点会判成 i+1 —— 实测 56 个字全部错判成下一个，
+         * 表现为「手指按在这个字上，光标/手柄却画在右边一格」，
+         * 也就是「判定位置和渲染位置不在一块」。 */
+        if (d < bestX) { bestX = d; guess = (relX > mid) ? i + 1 : i; }
       }
       return Math.max(0, Math.min(guess, total));
     }
@@ -400,6 +429,12 @@
       const maxLineH = Mirror.metrics ? Mirror.metrics.lineH : 0;
       const inkShift = inkCenterShift();
       for (const r of rects) {
+        /* ★ 跳过换行符产生的「幽灵块」。
+         * 选中包含 \n 时，getClientRects 会给该行行末一个宽 0 的矩形，
+         * rectsOf 里 Math.max(width,1) 把它变成 1px —— 视觉上是行末多出一根
+         * 1px 竖条，看起来像「渲染出了多余的东西」。
+         * 行末本来就没有字形，不画即可；阈值取 2px，不会误伤真正的窄标点。 */
+        if (r.w < 2) continue;
         const hUse = Math.max(r.h, maxLineH || r.h);
         const top = r.y + padT - viewTop - (hUse - r.h) / 2 + inkShift;
         if (top + hUse < -40 || top > ed.clientHeight + 40) continue;   // 视口外跳过
@@ -442,9 +477,6 @@
       return { x, y: top, h: r.h };
     };
 
-    const pa = posOf(S.anchor, false);
-    const pf = S.focus >= 0 ? posOf(S.focus, true) : null;
-
     /* 只有「真的有区间」时才画手柄。
      * 非选择状态（anchor === focus）不画任何手柄，只留 textarea 自己的原生光标 ——
      * 用户反馈「非选择状态的光标跟原生不一样」，原生光标由 syncNative() 定位，
@@ -455,8 +487,15 @@
      * 直接丢给 placeHandle 会抛 TypeError 让整个 render 中断。
      * 此时宁可不画对应手柄，也不能让高亮与浮条一起失效。 */
     if (active) {
-      const sPos = (S.anchor > S.focus) ? pf : pa;
-      const ePos = (S.anchor > S.focus) ? pa : pf;
+      /* ★ 手柄按「已排序的 start / end」定位，不能按 anchor/focus。
+       * S.focus 是选区的**排他终点**（区间为 [start, end)），若直接取
+       * posOf(focus, true) 拿到的是「选区外下一个字」的右边缘，
+       * 手柄会整体右移一个字宽 —— 实测偏 18.41px，正好一个汉字。
+       * 表现为「高亮到某字，手柄却停在右边一格」，也就是三处位置对不上。
+       * 正确做法：终点手柄取「选区内最后一个字」（end-1）的右边缘，
+       * 与高亮块的右边界严格重合。 */
+      const sPos = posOf(start, false);
+      const ePos = posOf(end - 1, true);
       if (sPos) { placeHandle(hStart, sPos); hStart.style.display = 'block'; }
       else hStart.style.display = 'none';
       if (ePos) { placeHandle(hEnd, ePos); hEnd.style.display = 'block'; }
@@ -1278,7 +1317,8 @@
         return {
           box: { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) },
           inner: { x: Math.round(i.left), y: Math.round(i.top), w: Math.round(i.width), h: Math.round(i.height) },
-          metrics: Mirror.metrics, total, sample,
+          metrics: Mirror.metrics, total, sample, k: Mirror.k || 1,
+          overflow: ed.scrollHeight > ed.clientHeight + 1,
           head: (Mirror.inner.textContent || '').slice(0, 24)
         };
       },
