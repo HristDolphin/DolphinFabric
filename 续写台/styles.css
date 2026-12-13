@@ -7,7 +7,13 @@
   --fs-xs:0.75rem;  /* 辅助文字下限:12px@16基准,随基准联动 */
   --fs-scale:1;      /* 字号档位系数(小 .9375 / 中 1 / 大 1.0625 / 特大 1.125),只改文字不动布局 */
 }
-html{font-size:calc(clamp(16px, 13px + 0.156vw, 18px) * var(--fs-scale))}
+html{font-size:calc(clamp(16px, 13px + 0.156vw, 18px) * var(--fs-scale));
+  /* ★ 禁用 Android WebView 的字体自动放大（font boosting / text autosizing）。
+   * 不声明时 WebView 会按「容器宽度 + 文本量」自动放大正文文字，而自绘选择器的镜像层
+   * 是按 getComputedStyle 的字号建的 —— 两者排版不一致 → 折行位置和行高都不同
+   * → 选区高亮/手柄/光标全部错位，且偏移程度随文本量变化（内容少偏得多、占满视口反而正常），
+   * 与用户截图的现象完全吻合。字号档位由 --fs-scale 显式控制，不需要浏览器再插手。 */
+  -webkit-text-size-adjust:100%; -moz-text-size-adjust:100%; text-size-adjust:100%}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{
@@ -37,7 +43,8 @@ select,input{font-family:inherit}
 .editor-head{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line)}
 .name-input{background:transparent;border:none;color:var(--text);font-size:0.9375rem;font-weight:600;outline:none;flex:1;min-width:0}
 #editor{width:100%;height:100%;resize:none;border:none;outline:none;background:transparent;color:var(--text);
-  padding:18px 22px;line-height:1.9;font-size:1rem;font-family:"Songti SC","SimSun",serif;letter-spacing:.3px;min-height:0;overflow-y:auto;position:relative;z-index:1;box-sizing:border-box}
+  padding:18px 22px;line-height:1.9;font-size:1rem;font-family:"Songti SC","SimSun",serif;letter-spacing:.3px;min-height:0;overflow-y:auto;position:relative;z-index:1;box-sizing:border-box;
+  -webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* 正文填满可用宽度（备份版）：左抽屉/右面板弹出时由 flex 自动让位，无固定上限无居中留白 */
 /* 在线模式正文闸门:文字透明,由下层 overlay 显示(含标红);本地模式恢复原生显示 */
 #editor::placeholder{color:rgba(128,128,128,.55);opacity:1}

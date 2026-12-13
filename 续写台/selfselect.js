@@ -1217,6 +1217,17 @@
     ed = document.getElementById('editor');
     if (!ed) return;
 
+    /* ★ 用户可在「设置 → 开发者设置」里切回系统原生文本编辑。
+     * 勾选后写 localStorage.xietaiTextEngine = 'native'，此处直接返回：
+     * 不接管触摸、不建浮条、不注册任何监听，行为与未引入本文件时完全一致，
+     * 选区/光标/手柄全部交给 Android 系统。切换后需刷新页面生效。 */
+    try {
+      if (localStorage.getItem('xietaiTextEngine') === 'native') {
+        window.xietaiSel = null;
+        return;
+      }
+    } catch (e) { }
+
     // 只在触摸设备启用；桌面鼠标保持原生行为
     const coarse = window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
     if (!coarse) return;

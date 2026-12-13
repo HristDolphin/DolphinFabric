@@ -1964,9 +1964,62 @@ function wsMask(show){ const _m = el("wsMask"); if(_m){ _m.style.display = (show
       v2Toast(devSG.checked ? "在线过滤已开启:在线模式下⚠️条目等同关闭" : "在线过滤已关闭:⚠️条目恢复原设置", devSG.checked ? "ok" : "err");
     };
   }
+  // 开发者设置:文本编辑引擎(自研选择器 / 系统原生)
+  const devNativeText = el("devNativeText");
+  if(devNativeText){
+    let isNative = false;
+    try { isNative = localStorage.getItem("xietaiTextEngine") === "native"; } catch(e){}
+    devNativeText.checked = isNative;
+    devNativeText.onchange = ()=>{
+      try{
+        if(devNativeText.checked) localStorage.setItem("xietaiTextEngine","native");
+        else localStorage.removeItem("xietaiTextEngine");
+      }catch(e){}
+      v2Toast(devNativeText.checked
+        ? "已切换为系统原生编辑：刷新页面后生效"
+        : "已切换为自研选择器：刷新页面后生效", "ok");
+    };
+  }
+  /* 文本排版诊断：把「字号 / 实测字宽比 / 可视高 / 内容高」打到设置面板里。
+   * 关键指标是「实测字宽 ÷ 字号」：中文全角正常应 ≈1.02（含 0.3px 字距）。
+   * 若明显大于 1.05，说明 WebView 做了字体自动放大，而镜像层拿到的仍是原始字号 ——
+   * 那就会折行不一致、选区整片错位（这正是用户截图里的现象）。 */
+  function updateTextDiag(){
+    const box = el("textDiag"), ed = el("editor");
+    if(!box || !ed) return;
+    try{
+      const cs = getComputedStyle(ed);
+      const fs = parseFloat(cs.fontSize) || 0;
+      const lh = parseFloat(cs.lineHeight) || 0;
+      const sp = document.createElement("span");
+      sp.textContent = "中";
+      sp.style.cssText = "position:fixed;left:-9999px;top:0;visibility:hidden;white-space:pre;"
+        + "font-family:" + cs.fontFamily + ";font-size:" + cs.fontSize + ";"
+        + "letter-spacing:" + cs.letterSpacing + ";font-weight:" + cs.fontWeight + ";";
+      document.body.appendChild(sp);
+      const cw = sp.getBoundingClientRect().width;
+      sp.remove();
+      const ratio = fs > 0 ? cw / fs : 0;
+      const vv = window.visualViewport;
+      box.textContent =
+        "字号 " + fs.toFixed(2) + "px　行高 " + lh.toFixed(2) + "\n"
+        + "实测字宽 " + cw.toFixed(2) + "　字宽/字号 " + ratio.toFixed(3)
+        + (ratio > 1.05 ? "　⚠️ 字体被放大" : "　正常") + "\n"
+        + "可视高 " + ed.clientHeight + "　内容高 " + ed.scrollHeight
+        + "　字符 " + ed.value.length + "\n"
+        + "缩放 " + (vv ? vv.scale.toFixed(2) : "-") + "　视口偏移 " + (vv ? Math.round(vv.offsetTop) : "-")
+        + "　自研选择器 " + (window.xietaiSel ? "已启用" : "未启用");
+    }catch(e){ box.textContent = "诊断失败: " + e.message; }
+  }
+  window.xietaiTextDiag = updateTextDiag;
+  // 设置页可见时轻量刷新诊断（1.5s 一次，仅用于显示，开销可忽略）
+  setInterval(()=>{
+    const pp = el("promptPage");
+    if(!pp || pp.style.display === "none") return;
+    updateTextDiag();
+  }, 1500);
   // 词库管理:转化入口
-  const ruleBuild = el("ruleBuild");
-  if(ruleBuild) ruleBuild.onclick = buildUserRule;
+  const ruleBuild = el("ruleBuild");  if(ruleBuild) ruleBuild.onclick = buildUserRule;
 }
 
 /* ---------------- 启动 ---------------- */

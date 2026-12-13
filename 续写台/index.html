@@ -188,6 +188,11 @@
         <input type="checkbox" id="devAcctSafety">
         <span><b>在线 API 账号安全</b><br><small>默认开启。开启时，在线模式下 ⚠️ 标记的条目等同关闭，避免违规内容被发送到你自己的 API 账号；关闭后恢复原设置（已存在的红框标记仍会在 UI 显示）</small></span>
       </label>
+      <label class="dev-setting">
+        <input type="checkbox" id="devNativeText">
+        <span><b>使用系统原生文本编辑</b><br><small>勾选后关闭自研选择器，改用 Android 系统自带的选区与光标（切换后刷新页面生效）。<br>若自研版出现选区/光标错位，可先勾选此项继续编辑。</small></span>
+      </label>
+      <div id="textDiag" class="hint" style="font-size:0.6875rem;line-height:1.5;color:var(--muted);white-space:pre-wrap;word-break:break-all"></div>
     </div>
   </div>
 
