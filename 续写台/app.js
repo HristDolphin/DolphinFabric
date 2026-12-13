@@ -2002,7 +2002,8 @@ function wsMask(show){ const _m = el("wsMask"); if(_m){ _m.style.display = (show
       const ratio = fs > 0 ? cw / fs : 0;
       const vv = window.visualViewport;
       box.textContent =
-        "字号 " + fs.toFixed(2) + "px　行高 " + lh.toFixed(2) + "\n"
+        "版本 " + ((typeof window.__pcVer === "function" && window.__pcVer()) || "?")
+        + "　字号 " + fs.toFixed(2) + "px　行高 " + lh.toFixed(2) + "\n"
         + "实测字宽 " + cw.toFixed(2) + "　字宽/字号 " + ratio.toFixed(3)
         + (ratio > 1.05 ? "　⚠️ 字体被放大" : "　正常") + "\n"
         + "可视高 " + ed.clientHeight + "　内容高 " + ed.scrollHeight
@@ -2012,6 +2013,13 @@ function wsMask(show){ const _m = el("wsMask"); if(_m){ _m.style.display = (show
     }catch(e){ box.textContent = "诊断失败: " + e.message; }
   }
   window.xietaiTextDiag = updateTextDiag;
+  /* 诊断里带上 PC 版本号：避免「截图是旧版、却在按新版排查」这种无效往返。
+   * 只取一次，失败就留空，不影响诊断本身。 */
+  let _pcVer = "";
+  try{
+    fetch("/api/ping").then(r=>r.json()).then(j=>{ _pcVer = j && j.pc_version ? String(j.pc_version) : ""; }).catch(()=>{});
+  }catch(e){}
+  window.__pcVer = () => _pcVer;
   // 设置页可见时轻量刷新诊断（1.5s 一次，仅用于显示，开销可忽略）
   setInterval(()=>{
     const pp = el("promptPage");
